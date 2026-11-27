@@ -1,0 +1,147 @@
+﻿Get-Command psql -ErrorAction SilentlyContinue
+Get-ChildItem "C:\Program Files\PostgreSQL" -Directory -ErrorAction SilentlyContinue
+Get-ChildItem "C:\Program Files\PostgreSQL\18\bin" -ErrorAction SilentlyContinue |`
+Where-Object { $_.Name -in @("psql.exe", "pg_isready.exe") } |`
+Select-Object Name, FullName
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h localhost -p 5432 -U postgres -d postgres -W
+Copy-Item .\.env.example .\.env
+Test-Path .\.env
+code .\.env
+py -3.12 -m pipenv run python manage.py check
+py -3.12 -m pipenv run python manage.py shell -c "from django.db import connection; connection.ensure_connection(); print('PostgreSQL connection: OK'); print('Database:', connection.settings_dict['NAME'])"
+py -3.12 -m pipenv run python manage.py showmigrations
+py -3.12 -m pipenv run python manage.py migrate
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import Shipment, ColdChainReading, PharmaAnomaly, Medicine, MedicineBatch; print('Medicines:', Medicine.objects.count()); print('Batches:', MedicineBatch.objects.count()); print('Shipments:', Shipment.objects.count()); print('Readings:', ColdChainReading.objects.count()); print('Anomalies:', PharmaAnomaly.objects.count())"
+py -3.12 -m pipenv run python manage.py seed_pharma
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import Shipment, PharmaAnomaly; print('SHIPMENTS:'); print(list(Shipment.objects.values('id','tracking_code','status'))); print('ANOMALIES:'); print(list(PharmaAnomaly.objects.values('anomaly_type','severity','description','reading_id')))"
+Select-String -Path .\backend\tunisovereign_core\models.py -Pattern "class AnomalyType|TEMP_EXCURSION|TEMPERATURE_EXCURSION" -Context 2,5
+Get-Content .\backend\tunisovereign_core\ml_service.py
+py -3.12 -m pipenv run python -m py_compile .\backend\tunisovereign_core\ml_service.py
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import ColdChainReading; print(list(ColdChainReading.objects.values('id','shipment__tracking_code','temperature_c','recorded_at').order_by('shipment__tracking_code','recorded_at')))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import ColdChainReading; from backend.tunisovereign_core.ml_anomaly import TunisianTelemetryAnomalyEngine; qs=ColdChainReading.objects.filter(shipment__tracking_code='DEMO-SHIP-TUN-002').order_by('recorded_at'); payload=[{'temperature_c':r.temperature_c,'humidity_pct':r.humidity_pct} for r in qs]; engine=TunisianTelemetryAnomalyEngine(); print(engine.analyze_readings(payload,min_temp_c=2.0,max_temp_c=8.0))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.ml_service import analyze_shipment_cold_chain; print('ML service import: OK')"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import PharmaAnomaly; print(list(PharmaAnomaly.objects.values('id','anomaly_type','severity','shipment__tracking_code','reading_id')))"
+Copy-Item .\backend\tunisovereign_core\ml_service.py .\backend\tunisovereign_core\ml_service.py.week2_backup
+Test-Path .\backend\tunisovereign_core\ml_service.py.week2_backup
+code .\backend\tunisovereign_core\ml_service.py
+py -3.12 -m pipenv run python -m py_compile .\backend\tunisovereign_core\ml_service.py
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.ml_service import analyze_shipment_cold_chain; print('ML service: OK')"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import Shipment; from backend.tunisovereign_core.ml_service import analyze_shipment_cold_chain; s=Shipment.objects.get(tracking_code='DEMO-SHIP-TUN-002'); print(analyze_shipment_cold_chain(s.id))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import Shipment; from backend.tunisovereign_core.ml_service import analyze_shipment_cold_chain; s=Shipment.objects.get(tracking_code='DEMO-SHIP-SFAX-001'); print(analyze_shipment_cold_chain(s.id))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import PharmaAnomaly; print('Total anomalies:', PharmaAnomaly.objects.count()); print('Details:', list(PharmaAnomaly.objects.values('anomaly_type','severity','shipment__tracking_code')))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.ml_anomaly import TunisianTelemetryAnomalyEngine; engine=TunisianTelemetryAnomalyEngine(); print(engine.forecast_temperature([6.5,7.0,7.5,8.0,8.5],horizon_steps=3))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.ml_anomaly import TunisianTelemetryAnomalyEngine; engine=TunisianTelemetryAnomalyEngine(); print(engine.fit_and_evaluate_synthetic_benchmark())"
+Test-Path .\backend\tunisovereign_core\ml_anomaly.py.week1_backup
+Copy-Item .\backend\tunisovereign_core\ml_anomaly.py .\backend\tunisovereign_core\ml_anomaly.py.week2_before_tuning_backup
+Test-Path .\backend\tunisovereign_core\ml_anomaly.py.week2_before_tuning_backup
+py -3.12 -m pipenv run python .\backend\tunisovereign_core\ml_anomaly.py
+Get-ChildItem .\agent, .\mcp_server -Recurse -File |`
+Where-Object {`
+    $_.Name -match 'skill|test|mcp|agent'`
+} |`
+Select-Object FullName
+Get-Content .\agent\skills\tunisovereign_skills.py
+Get-Content .\agent\langgraph_agent.py
+Get-Content .\mcp_server\tunisovereign_mcp.py
+Test-Path .\agent\skills\tunisovereign_skills.py
+Test-Path .\agent\langgraph_agent.py
+Test-Path .\mcp_server\tunisovereign_mcp.py
+Test-Path .\backend\tunisovereign_core\ml_anomaly.py.week1_backup
+Test-Path .\backend\tunisovereign_core\ml_service.py.week2_backup
+Test-Path .\agent\skills\tunisovereign_skills.py.before_pharma_backup
+Test-Path .\agent\langgraph_agent.py.before_pharma_backup
+Test-Path .\mcp_server\tunisovereign_mcp.py.before_pharma_backup
+Copy-Item .\agent\skills\tunisovereign_skills.py .\agent\skills\tunisovereign_skills.py.before_pharma_backup
+Copy-Item .\agent\langgraph_agent.py .\agent\langgraph_agent.py.before_pharma_backup
+Copy-Item .\mcp_server\tunisovereign_mcp.py .\mcp_server\tunisovereign_mcp.py.before_pharma_backup
+Test-Path .\agent\skills\tunisovereign_skills.py.before_pharma_backup
+Test-Path .\agent\langgraph_agent.py.before_pharma_backup
+Test-Path .\mcp_server\tunisovereign_mcp.py.before_pharma_backup
+py -3.12 -m pipenv run python -m py_compile .\agent\skills\tunisovereign_skills.py
+py -3.12 -m pipenv run python -c "from agent.skills.tunisovereign_skills import DarjaDialectParserSkill, TelemetryAnomalySkill, ZKContractSettlementSkill; print('=== SKILL 1 ==='); print(DarjaDialectParserSkill().execute('Urgent, fama manque insuline fi Sfax')); print('=== SKILL 2 ==='); print(TelemetryAnomalySkill().execute(temp_c=9.5)); print('=== SKILL 3 ==='); print(ZKContractSettlementSkill().execute(batch_number='BATCH-001', serial_number='SN-001', medicine_code='INS-001', event_type='COLD_CHAIN_ALERT', timestamp='2026-11-18T18:00:00', location='Tunis'))"
+Get-ChildItem -Recurse -File -Include *.py | Select-String -Pattern "calculate_sovereign_quota_allocation|get_governorate_quota_policy|sovereign_auditor_system_prompt"
+py -3.12 -m pipenv run python -m py_compile .\mcp_server\tunisovereign_mcp.py
+py -3.12 -m pipenv run python -c "from mcp_server.tunisovereign_mcp import get_cold_chain_policy, evaluate_cold_chain, check_batch_traceability; print('=== POLICY ==='); print(get_cold_chain_policy()); print('=== TEMPERATURE 9.5 C ==='); print(evaluate_cold_chain(9.5)); print('=== NORMAL TEMPERATURE ==='); print(evaluate_cold_chain(5.2)); print('=== BATCH TRACEABILITY ==='); print(check_batch_traceability('BATCH-001', 'SN-001', 'INS-001'))"
+py -3.12 -m pipenv run python -c "from backend.tunisovereign_core.models import Medicine, MedicineBatch, Shipment, ColdChainReading; print('Medicine:', [f.name for f in Medicine._meta.fields]); print('MedicineBatch:', [f.name for f in MedicineBatch._meta.fields]); print('Shipment:', [f.name for f in Shipment._meta.fields]); print('ColdChainReading:', [f.name for f in ColdChainReading._meta.fields])"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import Medicine, MedicineBatch, Shipment, ColdChainReading; print('Medicine:', [f.name for f in Medicine._meta.fields]); print('MedicineBatch:', [f.name for f in MedicineBatch._meta.fields]); print('Shipment:', [f.name for f in Shipment._meta.fields]); print('ColdChainReading:', [f.name for f in ColdChainReading._meta.fields])"
+py -3.12 -m pipenv run python -c "import importlib.util; print('LangGraph installed:', importlib.util.find_spec('langgraph') is not None)"
+Get-ChildItem -Recurse -File -Include *.py | Select-String -Pattern "run_sovereign_agent_loop|SovereignAgentState"
+Get-Content .\dashboard\streamlit_command_center.py
+Test-Path .\dashboard\streamlit_command_center.py.before_pharma_backup
+Copy-Item .\dashboard\streamlit_command_center.py .\dashboard\streamlit_command_center.py.before_pharma_backup
+Test-Path .\dashboard\streamlit_command_center.py.before_pharma_backup
+py -3.12 -m pipenv run python -c "import langgraph; print('LangGraph version:', getattr(langgraph, '__version__', 'installed')); from langgraph.graph import StateGraph, START, END; print('StateGraph, START and END: OK')"
+py -3.12 -m pipenv run python -m py_compile .\agent\langgraph_agent.py
+py -3.12 -m pipenv run python -c "from agent.langgraph_agent import run_sovereign_agent_loop; result = run_sovereign_agent_loop({'thread_id': 'pharma-test-001', 'darja_input': 'Urgent, fama manque insuline fi Sfax', 'governorate': 'Tunis', 'batch_number': 'BATCH-001', 'serial_number': 'SN-001', 'medicine_code': 'INS-001', 'medicine_name': 'Insulin', 'temperature_c': 9.5, 'min_temperature_c': 2.0, 'max_temperature_c': 8.0, 'humidity_pct': 45.0, 'event_timestamp': '2026-11-18T18:00:00', 'destination': 'Sfax'}); print('=== FINAL EXPLANATION ==='); print(result['final_explanation']); print('=== ANOMALY ==='); print(result['anomaly_report']); print('=== MCP ==='); print(result['mcp_allocation']); print('=== SKILLS TRACE ==='); print(result['skills_trace']); print('=== INTEGRITY HASH ==='); print(result['zk_receipt']['integrity_hash'])"
+py -3.12 -m pipenv run python -m py_compile .\dashboard\streamlit_command_center.py
+py -3.12 -m pipenv run streamlit run dashboard/streamlit_command_center.py
+py -3.12 -m pipenv run python -c "from mcp_server.tunisovereign_mcp import mcp; print('MCP server:', mcp.name); print('Server import: OK')"
+py -3.12 -m pipenv run python -c "from mcp_server.tunisovereign_mcp import mcp; import asyncio; async def_test = None"
+py -3.12 -m pipenv run python -c "import asyncio; from mcp_server.tunisovereign_mcp import mcp; print(asyncio.run(mcp.list_tools()))"
+py -3.12 -m pipenv run python -c "from mcp_server.tunisovereign_mcp import mcp; import importlib.metadata as md; print('MCP version:', md.version('mcp')); print('Available methods:', [x for x in dir(mcp) if any(k in x.lower() for k in ['tool','resource','run','list'])])"
+Select-String -Path .\mcp_server\tunisovereign_mcp.py -Pattern '@mcp.tool|@mcp.resource|@mcp.prompt|def '
+Get-Content .\mcp_server\tunisovereign_mcp.py -TotalCount 35
+py -3.12 -m pipenv run python -c "from mcp_server.tunisovereign_mcp import mcp; print('Server class:', type(mcp)); print('Tool manager:', [x for x in dir(mcp._tool_manager) if not x.startswith('__')]); print('Resource manager:', [x for x in dir(mcp._resource_manager) if not x.startswith('__')])"
+py -3.12 -m pipenv run python -c "from mcp.server.fastmcp import FastMCP; print('Real FastMCP:', FastMCP); print('Module:', FastMCP.__module__)"
+Get-ChildItem -Name Pipfile*
+Select-String -Path .\Pipfile,.\requirements.txt -Pattern "mcp" -ErrorAction SilentlyContinue
+Copy-Item .\Pipfile .\Pipfile.before_mcp_fix
+Copy-Item .\Pipfile.lock .\Pipfile.lock.before_mcp_fix
+Copy-Item .\requirements.txt .\requirements.before_mcp_fix.txt
+Test-Path .\Pipfile.before_mcp_fix
+Test-Path .\Pipfile.lock.before_mcp_fix
+Test-Path .\requirements.before_mcp_fix.txt
+py -3.12 -m pipenv run python -c "from backend.tunisovereign_core.ml_anomaly import TunisianTelemetryAnomalyEngine; e=TunisianTelemetryAnomalyEngine(); print(e.fit_and_evaluate_synthetic_benchmark())"
+Start-Transcript -Path ".\Docs\Week2_Terminal_History.txt" -Append
+(Get-PSReadLineOption).HistorySavePath
+Get-Content (Get-PSReadLineOption).HistorySavePath -Tail 100
+cd "D:\3BIS\PharmaSovereign-TN-track2-pharmasovereign"
+Get-Content (Get-PSReadLineOption).HistorySavePath -Tail 100 |`
+Out-File ".\Docs\Week2_Terminal_Commands.txt" -Encoding utf8
+py -3.12 -m pipenv run python .\backend\tunisovereign_core\ml_anomaly.py
+Select-String -Path .\backend\tunisovereign_core\models.py -Pattern "class AnomalyType" -Context 0,20
+Get-Content .\backend\tunisovereign_core\ml_anomaly.py
+Select-String -Path .\backend\tunisovereign_core\models.py -Pattern "class PharmaAnomaly" -Context 0,85
+py -3.12 -m pipenv run python -m py_compile .\backend\tunisovereign_core\ml_service.py
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import Shipment; print(list(Shipment.objects.values_list('id', flat=True)))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import Shipment; print(list(Shipment.objects.values('id', 'shipment_number')))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import Shipment; print(list(Shipment.objects.values('id', 'shipment_number')))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import Shipment; print(list(Shipment.objects.values('id', 'tracking_code')))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import Shipment; print(list(Shipment.objects.values('id', 'tracking_code')))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.ml_service import analyze_shipment_cold_chain; print(analyze_shipment_cold_chain('f2515de8-20b7-420e-b427-e17be3fe1be2'))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.ml_service import analyze_shipment_cold_chain; print(analyze_shipment_cold_chain('6fb77ced-b110-4bc2-9ded-bf010e9f748d'))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import PharmaAnomaly; print(list(PharmaAnomaly.objects.values('shipment__tracking_code', 'anomaly_type', 'severity', 'description')))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import PharmaAnomaly; print(list(PharmaAnomaly.objects.values('shipment__tracking_code', 'anomaly_type', 'severity', 'description')))"
+py -3.12 -m pipenv run python -m unittest agent.skills.test_tunisovereign_skills -v
+py -3.12 -m pipenv run python .\mcp_server\test_mcp_tools.py
+py -3.12 -m pipenv run python -c "import asyncio; from mcp_server.tunisovereign_mcp import mcp; print(asyncio.run(mcp.read_resource('pharmasovereign://cold-chain/policy')))"
+py -3.12 -m pipenv run python -c "import asyncio; from mcp_server.tunisovereign_mcp import mcp; print(asyncio.run(mcp.read_resource('pharmasovereign://cold-chain/policy')))"
+py -3.12 -m pipenv run python -c "import asyncio; from mcp_server.tunisovereign_mcp import mcp; print(asyncio.run(mcp.get_prompt('pharmaceutical_auditor_system_prompt', {'medicine_name':'Insulin','destination':'Sfax'})))"
+(Get-Content .\backend\tunisovereign_core\ml_anomaly.py).Count
+Select-String -Path .\backend\tunisovereign_core\ml_anomaly.py -Pattern '^\s*(class|def)\s+'
+Copy-Item .\backend\tunisovereign_core\ml_anomaly.py .\backend\tunisovereign_core\ml_anomaly.py.before_code_review_backup
+py -3.12 -m pipenv run python -m py_compile .\backend\tunisovereign_core\ml_anomaly.py
+py -3.12 -m pipenv run python .\backend\tunisovereign_core\ml_anomaly.py
+py -3.12 -m pipenv run python -m py_compile .\backend\tunisovereign_core\ml_service.py
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.ml_service import analyze_shipment_cold_chain; print(analyze_shipment_cold_chain('6fb77ced-b110-4bc2-9ded-bf010e9f748d'))"
+py -3.12 -m pipenv run python manage.py check
+py -3.12 -m pipenv run python -m unittest agent.skills.test_tunisovereign_skills -v
+py -3.12 -m pipenv run python .\mcp_server\test_mcp_tools.py
+py -3.12 -m pipenv run python -c "import asyncio; from mcp_server.tunisovereign_mcp import mcp; print(asyncio.run(mcp.read_resource('pharmasovereign://cold-chain/policy')))"
+py -3.12 -m pipenv run python -c "import asyncio; from mcp_server.tunisovereign_mcp import mcp; print(asyncio.run(mcp.get_prompt('pharmaceutical_auditor_system_prompt', {'medicine_name': 'Insulin', 'destination': 'Sfax'})))"
+py -3.12 -m pipenv run python -m py_compile .\agent\langgraph_agent.py
+py -3.12 -m pipenv run python .\mcp_server\test_mcp_transport.py
+Get-ChildItem .\agent\skills, .\mcp_server, .\backend\tunisovereign_core -Name
+Get-ChildItem .\agent\skills, .\mcp_server, .\backend\tunisovereign_core -Name
+Get-Content .\backend\tunisovereign_core\api_rest.py
+Get-ChildItem .\config, .\backend\tunisovereign_core -Filter urls.py -Name
+Get-Content .\config\urls.py
+Get-ChildItem . -Recurse -File -Include *.py,*.env,*.txt,*.md | Where-Object { $_.FullName -notmatch '\\(\.venv|venv|__pycache__|\.git)\\' } | Select-String -Pattern 'demo_pct_auditor|set_password|DEMO_PASSWORD|DEFAULT_PASSWORD'
+Get-Content .\backend\tunisovereign_core\schema_graphql.py
+py -3.12 -m pipenv run python -m py_compile .\mcp_server\tunisovereign_mcp.py
+py -3.12 -m pipenv run python -c "from mcp_server.tunisovereign_mcp import mcp; print('RESOURCES:'); [print(r.uri) for r in mcp._resource_manager.list_resources()]; print('TOOLS:'); [print(t.name) for t in mcp._tool_manager.list_tools()]"
+py -3.12 -m pipenv run python .\mcp_server\test_mcp_transport.py
+py -3.12 -m pipenv run python -m unittest agent.skills.test_tunisovereign_skills -v
+py -3.12 -m pipenv run python manage.py check
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import ColdChainSensor, Shipment; print(list(ColdChainSensor.objects.values('id','sensor_code','shipment_id'))); print(list(Shipment.objects.values('id','tracking_code')))"
+py -3.12 -m pipenv run python manage.py shell -c "from backend.tunisovereign_core.models import ColdChainReading; print(list(ColdChainReading.objects.values_list('signature_hmac', flat=True)[:5]))"

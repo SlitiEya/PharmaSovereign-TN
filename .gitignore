@@ -1,0 +1,49 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables & secrets
+.env
+*.env.local
+
+# Django / SQLite / Media
+*.log
+db.sqlite3
+media/
+staticfiles/
+
+# Foundry / Solidity artifacts
+cache/
+out/
+broadcast/
+
+# OS & IDE files
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Local backup files
+*.before_mcp_fix
+
+requirements.before_mcp_fix.txt
+
+# Development backup files
+*.backup
+*.week1_backup
+*.week2_backup
+*.before_code_review_backup
+*.week2_before_tuning_backup
+
+# Separate Week 2 submission archive
+Week2_Deliverables.zip
+
+# Previous development versions
+*.before_pharma_backup
+*.before_real_mcp_fix
